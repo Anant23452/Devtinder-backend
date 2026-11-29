@@ -1,3 +1,6 @@
+const path = require("path");
+require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
+
 const express = require("express");
 const connectDB = require("./config/database");
 const cookieParser = require("cookie-parser");
@@ -56,11 +59,13 @@ const server = http.createServer(app);
 initializeSocket(server);
 
 // Database Connection & Server Startup
+const PORT = process.env.PORT || 7777;
+
 connectDB()
   .then(() => {
     console.log("Database connection established...");
-    server.listen(7777, () => {
-      console.log("Server is successfully listening on port 7777...");
+    server.listen(PORT, () => {
+      console.log(`Server is successfully listening on port ${PORT}...`);
     });
   })
   .catch((err) => {
