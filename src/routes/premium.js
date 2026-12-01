@@ -1,7 +1,7 @@
 const express = require("express");
 const { userAuth } = require("../middlewares/auth");
 const payementRoute = express.Router();
-const razorpayInstance = require("../utils/razorpay")
+const getRazorpayInstance = require("../utils/razorpay")
 const Payment = require("../models/payment")
 const {membershipAmount}= require("../utils/constant")
 payementRoute.post("/payment/create", userAuth, async (req, res) => {
@@ -9,11 +9,11 @@ payementRoute.post("/payment/create", userAuth, async (req, res) => {
         const { membershipType } = req.body;
         const { firstName, lastName, emailId } = req.user;
 
-        if (!membershipAmount[membershipType]) {
+        if (typeof membershipType !== "string" || !Object.hasOwn(membershipAmount, membershipType)) {
             return res.status(400).json({ msg: "Invalid membership type" });
         }
 
-        const order = await razorpayInstance.orders.create({
+        const order = await getRazorpayInstance().orders.create({
             amount: membershipAmount[membershipType] * 100,
             currency: "INR",
             receipt: "receipt_" + Date.now(),
@@ -41,7 +41,8 @@ payementRoute.post("/payment/create", userAuth, async (req, res) => {
         // Send saved payment details + public Razorpay keyId to the frontend
         res.json({ ...savedPayment.toJSON(), keyId: process.env.RAZORPAY_KEY_ID });
     } catch (err) {
-        return res.status(500).json({ msg: err.message });
+        const status = err.status === 503 ? 503 : 500;
+        return res.status(status).json({ msg: status === 503 ? err.message : "Unable to create a payment order." });
     }
 });
 
