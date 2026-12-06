@@ -45,6 +45,10 @@ payementRoute.post("/payment/create", userAuth, async (req, res) => {
     }
 });
 
+payementRoute.post("/payment/webhook",async(req,res)=>{
+    
+})
+
 
 
 
