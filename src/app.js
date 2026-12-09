@@ -11,6 +11,10 @@ const { getAllowedOrigins, isAllowedOrigin } = require("./config/origins");
 require("./utils/cronjob")
 
 const app = express();
+//for web socket io 
+
+
+
 
 // Configure CORS
 if (!process.env.JWT_SECRET || !process.env.DB_CONNECTION_SECRET) {
@@ -50,6 +54,7 @@ const requestRouter = require("./routes/request");
 const userRouter = require("./routes/user");
 const chatRouter = require("./routes/chat");
 const payementRoute = require("./routes/premium");
+const { Socket } = require("socket.io");
 
 // Mount Routes
 app.use("/", authRouter);
@@ -58,6 +63,8 @@ app.use("/", requestRouter);
 app.use("/", userRouter);
 app.use("/", chatRouter);
 app.use("/",payementRoute)
+
+
 
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
@@ -68,6 +75,7 @@ app.use((err, req, res, next) => {
 // Create HTTP Server & Integrate Socket.io
 const server = http.createServer(app);
 initializeSocket(server);
+
 
 // Database Connection & Server Startup
 const PORT = process.env.PORT || 7777;
