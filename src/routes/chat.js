@@ -3,36 +3,45 @@ const chatRouter = express.Router();
 const { userAuth } = require("../middlewares/auth");
 const ConnectionRequest = require("../models/connectionRequest");
 const { authorizeChat, getRoomId } = require("../utils/chatAccess");
-const {Chat} = require("../models/chat")
+const { Chat } = require("../models/chat")
 
 chatRouter.get("/chat/:targetUserId", userAuth, async (req, res) => {
   try {
 
     // extract authenticated user 
-    let userId= req.user._id;
-    let targetUserId= req.params.targetUserId;
+    let userId = req.user._id;
+    let targetUserId = req.params.targetUserId;
 
     //authentication of user 
-    await authorizeChat(userId,targetUserId, ConnectionRequest);
+    await authorizeChat(userId, targetUserId, ConnectionRequest);
 
     //room id 
-    const roomId= getRoomId(userId,targetUserId)
+    const roomId = getRoomId(userId, targetUserId)
 
     //mongodb query
+    // const chat = await Chat.findOne(
+    //   {roomId},
+    //   {messages:{$slice:-20}}
+    // )
+
+      // with populate 
     const chat = await Chat.findOne(
-      {roomId},
-      {messages:{$slice:-20}}
-    )
+      { roomId },
+      { messages: { $slice: -20 } }
+    ).populate("messages.senderId", "firstName lastName");
+
+
+    
     //handling empty conversaton
-    if(!chat){
+    if (!chat) {
       return res.status(200).json({
-        messages:[],
+        messages: [],
       })
     }
 
     //when conversaton prev exit
-    return  res.status(200).json({
-      messages:chat.messages,
+    return res.status(200).json({
+      messages: chat.messages,
     })
 
 
