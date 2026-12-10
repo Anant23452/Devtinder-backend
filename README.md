@@ -14,7 +14,7 @@ This is a course-based learning project with AI-assisted development and documen
 | Sessions | Signed JWT in an HttpOnly cookie, eight-hour expiry, protected API routes |
 | Profiles | Profile viewing and edits restricted to an explicit field allowlist |
 | Connections | Send, ignore, accept, and reject requests; discover developers with pagination |
-| Chat | Authenticated Socket.io connections; only accepted connections can join or send |
+| Chat | Live Socket.IO messaging between accepted connections, with no stored history |
 | Payments | Create and store a Razorpay order when credentials are configured |
 | Verification | HTTP authentication and Socket.io regression tests; CI runs on pushes and pull requests |
 
@@ -59,6 +59,12 @@ npm run dev
 
 The default port is `7777`. Start the [frontend](https://github.com/Anant23452/Devtinder) separately on `localhost:5173`. Use the same hostname for both services; avoid mixing `localhost` and `127.0.0.1`.
 
+### Run chat without MongoDB
+
+From this backend directory, run `npm run chat:demo`. From the frontend directory, run `npm run dev -- --port 5173 --strictPort`. Open `http://localhost:5173/chat-demo?as=alice` and `http://localhost:5173/chat-demo?as=bob` in separate tabs. Wait for **Connected** in both tabs, then send a message from each. Refresh either tab to clear its conversation and rejoin.
+
+The loopback demo on port 7778 uses two built-in identities and the same room and message handlers as the main app. The main app on port 7777 uses MongoDB for accounts and accepted connections. Both modes deliver messages to currently joined sockets and discard the text after broadcasting.
+
 ### Environment variables
 
 | Variable | Purpose |
@@ -85,7 +91,7 @@ Never put database credentials, JWT signing keys, or payment secrets in frontend
 | GET | `/feed`, `/user/connections`, `/user/requests/received` | Yes |
 | POST | `/request/send/:status/:toUserId` | Yes |
 | POST | `/request/review/:status/:requestId` | Yes; recipient must own the request |
-| GET | `/chat/:targetUserId` | Yes; an accepted connection is required |
+| GET | `/chat/:targetUserId` | Yes; an accepted connection is required. Returns an empty message list. |
 | POST | `/payment/create` | Yes; creates an order only |
 
 Signup accepts `firstName`, `lastName`, `emailId`, and `password`. Login accepts `emailId` and `password`. Invalid credentials and missing, expired, or invalid sessions return `401`.
@@ -109,8 +115,6 @@ Set `NODE_ENV=production` and `CLIENT_ORIGINS` to the actual HTTPS browser origi
 - Add rate limits and operational monitoring before accepting untrusted public traffic.
 - Add persistent session revocation. Logout currently clears the browser cookie; a copied token remains valid until its eight-hour deadline.
 - Finish and test payment verification before enabling purchases.
-- Add database-backed integration tests for connection races and concurrent message persistence.
-- Add a chat screen to the companion frontend and document deployment evidence.
 
 ## Learning context
 

@@ -1,4 +1,12 @@
-const crypto = require("crypto");
+const { createHmac } = require("node:crypto");
+
+const roomSecret = process.env.CHAT_ROOM_SECRET;
+
+if (!roomSecret || !/^[a-f0-9]{64}$/i.test(roomSecret)) {
+  throw new Error("Invalid CHAT_ROOM_SECRET");
+}
+
+const roomKey = Buffer.from(roomSecret, "hex");
 
 const chatError = (message, status = 403) => Object.assign(new Error(message), { status });
 
@@ -22,8 +30,7 @@ const authorizeChat = async (userId, targetUserId, connectionModel) => {
   if (!accepted) throw chatError("Chat is available between accepted connections.");
 };
 
-const getRoomId = (userId, targetUserId) => crypto
-  .createHash("sha256")
+const getRoomId = (userId, targetUserId) => createHmac("sha256", roomKey)
   .update([String(userId).toLowerCase(), String(targetUserId).toLowerCase()].sort().join("$"))
   .digest("hex");
 
@@ -34,4 +41,4 @@ const validateMessage = (text) => {
   return text.trim();
 };
 
-module.exports = { authorizeChat, getRoomId, validateMessage };
+module.exports = { chatError, authorizeChat, getRoomId, validateMessage };

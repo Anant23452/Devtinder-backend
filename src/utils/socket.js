@@ -1,27 +1,34 @@
 const { Server } = require("socket.io");
-const { Chat } = require("../models/chat");
-const ConnectionRequest = require("../models/connectionRequest");
 const { authenticateSession, readSessionCookie } = require("./session");
 const { isAllowedOrigin } = require("../config/origins");
+const { authorizeChat } = require("./chatAccess");
 const { registerChatHandlers } = require("./chatHandlers");
 
-const initializeSocket = (server) => {
+const authenticateAccount = (socket) =>
+  authenticateSession(readSessionCookie(socket.handshake.headers.cookie));
+
+const authorizeConnection = (userId, targetUserId) =>
+  authorizeChat(userId, targetUserId, require("../models/connectionRequest"));
+
+const initializeSocket = (server, {
+  authenticate = authenticateAccount,
+  authorize = authorizeConnection,
+  allowOrigin = isAllowedOrigin,
+} = {}) => {
   const io = new Server(server, {
     cors: {
-      origin: (origin, callback) => callback(null, isAllowedOrigin(origin)),
+      origin: (origin, callback) => callback(null, allowOrigin(origin)),
       credentials: true,
     },
-    // CORS alone does not protect WebSocket upgrades.
-    allowRequest: (request, callback) => callback(null, isAllowedOrigin(request.headers.origin)),
+    // CORS applies to polling. Check the origin of WebSocket handshakes too.
+    allowRequest: (request, callback) => callback(null, allowOrigin(request.headers.origin)),
     maxHttpBufferSize: 16 * 1024,
   });
 
   io.use(async (socket, next) => {
     try {
-      const token = readSessionCookie(socket.handshake.headers.cookie);
-      const session = await authenticateSession(token);
-      socket.data.sessionToken = token;
-      socket.data.expiresAt = session.expiresAt;
+      const { expiresAt } = await authenticate(socket);
+      socket.data.expiresAt = expiresAt;
       next();
     } catch {
       next(new Error("Authentication required"));
@@ -29,16 +36,15 @@ const initializeSocket = (server) => {
   });
 
   io.on("connection", (socket) => {
-    const expiresIn = Math.max(0, socket.data.expiresAt - Date.now());
-    const expiryTimer = setTimeout(() => socket.disconnect(true), expiresIn);
-    expiryTimer.unref?.();
-    socket.on("disconnect", () => clearTimeout(expiryTimer));
-    registerChatHandlers(io, socket, {
-      authenticate: authenticateSession,
-      ConnectionRequest,
-      Chat,
-    });
+    if (socket.data.expiresAt !== undefined) {
+      const expiresIn = Math.max(0, socket.data.expiresAt - Date.now());
+      const expiryTimer = setTimeout(() => socket.disconnect(true), expiresIn);
+      expiryTimer.unref();
+      socket.once("disconnect", () => clearTimeout(expiryTimer));
+    }
+    registerChatHandlers(io, socket, { authenticate, authorize });
   });
+
   return io;
 };
 

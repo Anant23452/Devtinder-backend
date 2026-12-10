@@ -5,16 +5,12 @@ const express = require("express");
 const connectDB = require("./config/database");
 const cookieParser = require("cookie-parser");
 const cors = require("cors");
-const http = require("http");
+const http = require("node:http");
 const initializeSocket = require("./utils/socket");
 const { getAllowedOrigins, isAllowedOrigin } = require("./config/origins");
 require("./utils/cronjob")
 
 const app = express();
-//for web socket io 
-
-
-
 
 // Configure CORS
 if (!process.env.JWT_SECRET || !process.env.DB_CONNECTION_SECRET) {
@@ -54,7 +50,6 @@ const requestRouter = require("./routes/request");
 const userRouter = require("./routes/user");
 const chatRouter = require("./routes/chat");
 const payementRoute = require("./routes/premium");
-const { Socket } = require("socket.io");
 
 // Mount Routes
 app.use("/", authRouter);
@@ -72,7 +67,7 @@ app.use((err, req, res, next) => {
   res.status(status).json({ message: status === 500 ? "An unexpected server error occurred." : err.message });
 });
 
-// Create HTTP Server & Integrate Socket.io
+// The HTTP server handles Express requests and Socket.IO on the same port.
 const server = http.createServer(app);
 initializeSocket(server);
 

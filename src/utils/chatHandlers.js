@@ -1,58 +1,83 @@
-const { authorizeChat, getRoomId, validateMessage } = require("./chatAccess");
+const { randomUUID } = require("node:crypto");
+const { chatError, getRoomId, validateMessage } = require("./chatAccess");
+const { Chat } = require("../models/chat");
 
-// Dependencies are passed in so authorization behavior can be tested without a database.
-const registerChatHandlers = (io, socket, { authenticate, ConnectionRequest, Chat }) => {
-  const run = (operation) => async (payload = {}, acknowledge) => {
+const registerChatHandlers = (io, socket, { authenticate, authorize }) => {
+  const run = (operation) => async (payload, acknowledge) => {
+    const reply = typeof acknowledge === "function" ? acknowledge : () => {};
     try {
-      let session;
+      let user;
       try {
-        // Recheck expiry and account existence for every event, not only the handshake.
-        session = await authenticate(socket.data.sessionToken);
+        // Recheck the session and account before each application event.
+        ({ user } = await authenticate(socket));
       } catch {
-        const response = { ok: false, error: "Please log in again.", status: 401 };
-        if (typeof acknowledge === "function") acknowledge(response);
-        socket.emit("chatError", response);
-        socket.disconnect(true);
-        return;
+        
+        throw chatError("Please log in again.", 401);
       }
       if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-        throw Object.assign(new Error("Invalid chat request."), { status: 400 });
+        throw chatError("Invalid chat request.", 400);
       }
-      const user = session.user;
-      const targetUserId = payload.targetUserId;
-      await authorizeChat(user._id, targetUserId, ConnectionRequest);
-      await operation({ user, targetUserId, payload });
-      if (typeof acknowledge === "function") acknowledge({ ok: true });
+      const { targetUserId } = payload;
+      await authorize(user._id, targetUserId);
+      if (!socket.connected) return;
+
+      const roomId = getRoomId(user._id, targetUserId);
+      await operation({ user, payload, roomId });
+      reply({ ok: true });
     } catch (error) {
-      const status = [400, 403].includes(error.status) ? error.status : 500;
+      console.error("Chat handler error:", error);
+      const status = [400, 401, 403, 409].includes(error.status) ? error.status : 500;
       const response = {
         ok: false,
         status,
-        error: status === 500 ? "Unable to process this message. Please try again." : error.message,
+        error: status === 500 ? "Unable to process this chat request." : error.message,
       };
-      if (typeof acknowledge === "function") acknowledge(response);
+      reply(response);
       socket.emit("chatError", response);
+      if (status === 401) socket.disconnect(true);
     }
   };
 
-  socket.on("joinChat", run(async ({ user, targetUserId }) => {
-    await socket.join(getRoomId(user._id, targetUserId));
-  }));
+  socket.on("joinChat", run(({ roomId }) => socket.join(roomId)));
 
-  socket.on("sendMessage", run(async ({ user, targetUserId, payload }) => {
+  socket.on("sendMessage", run(async({ user, payload, roomId }) => {
+    if (!socket.rooms.has(roomId)) {
+      throw chatError("Join the conversation before sending.", 409);
+    }
     const text = validateMessage(payload.text);
-    let chat = await Chat.findOne({
-      participants: { $all: [user._id, targetUserId], $size: 2 },
-    });
-    if (!chat) chat = new Chat({ participants: [user._id, targetUserId], messages: [] });
-    // The sender and display name come from the verified account, never from the event.
-    chat.messages.push({ senderId: user._id, text });
-    await chat.save();
-    io.to(getRoomId(user._id, targetUserId)).emit("messageReceived", {
+
+    //Mongoodb implementation 
+
+    const savedChat = await Chat.findOneAndUpdate(
+    { roomId },
+    {
+        $setOnInsert: {
+            participants: [user._id, payload.targetUserId]
+        },
+        $push: {
+            // Complete this part yourself
+            messages:{
+              senderId:user._id,
+              text,
+            }
+        }
+    },
+    {
+        upsert: true,
+        new: true,
+        runValidators: true
+    }
+);
+   const savedMessage = savedChat.messages.at(-1)
+
+
+    // Broadcast includes the sender. Neither the server nor the adapter stores the text.
+    io.to(roomId).emit("messageReceived", {
+      id: String(savedMessage._id),
       senderId: String(user._id),
       firstName: user.firstName,
       lastName: user.lastName,
-      text,
+      text: savedMessage.text,
     });
   }));
 };

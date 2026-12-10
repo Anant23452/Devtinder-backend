@@ -24,6 +24,11 @@ const chatSchema = new mongoose.Schema({
     },
   ],
   messages: [messageSchema],
+  roomId:{
+    type:String,
+    required:true,
+    unique:true 
+  },
 });
 
 const Chat = mongoose.model("Chat", chatSchema);
