@@ -30,6 +30,11 @@ chatRouter.get("/chat/:targetUserId", userAuth, async (req, res) => {
       })
     }
 
+    //when conversaton prev exit
+    return  res.status(200).json({
+      messages:chat.messages,
+    })
+
 
     // res.json({ messages: [] });
 
