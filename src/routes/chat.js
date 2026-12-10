@@ -3,6 +3,7 @@ const chatRouter = express.Router();
 const { userAuth } = require("../middlewares/auth");
 const ConnectionRequest = require("../models/connectionRequest");
 const { authorizeChat } = require("../utils/chatAccess");
+const {Chat} = require("../models/chat")
 
 chatRouter.get("/chat/:targetUserId", userAuth, async (req, res) => {
   try {
