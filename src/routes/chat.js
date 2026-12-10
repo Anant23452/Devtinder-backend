@@ -31,17 +31,30 @@ chatRouter.get("/chat/:targetUserId", userAuth, async (req, res) => {
     ).populate("messages.senderId", "firstName lastName");
 
 
-    
+
     //handling empty conversaton
     if (!chat) {
       return res.status(200).json({
         messages: [],
       })
     }
+    //Response formatting
+    const messages = chat.messages.map((msg)=>{
+      const sender= msg.senderId;
+      return {
+        id:String(msg._id),
+        senderId:sender?String(sender._id):null,
+        firstName:sender?.firstName??"unknown user",
+        lastName:sender?.lastName??"",
+        text:msg.text,
+        createdAt:msg.createdAt
+
+      }
+    })
 
     //when conversaton prev exit
     return res.status(200).json({
-      messages: chat.messages,
+      messages:messages,
     })
 
 
